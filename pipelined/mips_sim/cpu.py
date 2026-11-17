@@ -3,6 +3,7 @@
 No hazard handling yet, so a program needs nops between dependent instructions.
 """
 
+from .pipeline_regs import EX_MEM, ID_EX, IF_ID, MEM_WB
 from .units import RegFile, alu, aludec, maindec, signext
 
 NOP = 0
@@ -13,43 +14,43 @@ class PipelinedMIPS:
         self.program = list(program)
         self.rf = RegFile()
         self.pc = 0
-        self.ifid = NOP
-        self.idex = None   # (controls, alucontrol, rd1, rd2, signimm, rt, rd)
-        self.exmem = None  # (regwrite, result, writereg)
-        self.memwb = None
+        self.ifid = IF_ID()
+        self.idex = ID_EX()
+        self.exmem = EX_MEM()
+        self.memwb = MEM_WB()
 
     def step(self):
         """Advance one clock cycle."""
+        d, e, m, w = self.ifid, self.idex, self.exmem, self.memwb
+
         # Writeback goes first, so Decode can read the value in the same cycle
-        if self.memwb:
-            regwrite, result, writereg = self.memwb
-            if regwrite:
-                self.rf.write(writereg, result)
+        if w.regwrite:
+            self.rf.write(w.writereg, w.aluout)
 
         # Fetch
         index = self.pc >> 2
         instr = self.program[index] if index < len(self.program) else NOP
 
         # Decode
-        d = self.ifid
-        rs, rt, rd = (d >> 21) & 0x1F, (d >> 16) & 0x1F, (d >> 11) & 0x1F
-        ctrl = maindec(d >> 26)
-        decoded = (ctrl, aludec(d & 0x3F, ctrl.aluop),
-                   self.rf.read(rs), self.rf.read(rt), signext(d), rt, rd)
+        rs = (d.instr >> 21) & 0x1F
+        rt = (d.instr >> 16) & 0x1F
+        rd = (d.instr >> 11) & 0x1F
+        ctrl = maindec(d.instr >> 26)
+        alucontrol = aludec(d.instr & 0x3F, ctrl.aluop)
+        decoded = ID_EX(ctrl.regwrite, ctrl.alusrc, ctrl.regdst, alucontrol,
+                        self.rf.read(rs), self.rf.read(rt),
+                        signext(d.instr), rt, rd)
 
         # Execute
-        executed = None
-        if self.idex:
-            c, alucontrol, rd1, rd2, signimm, e_rt, e_rd = self.idex
-            srcb = signimm if c.alusrc else rd2
-            executed = (c.regwrite, alu(rd1, srcb, alucontrol),
-                        e_rd if c.regdst else e_rt)
+        srcb = e.signimm if e.alusrc else e.rd2
+        aluout = alu(e.rd1, srcb, e.alucontrol)
+        writereg = e.rd if e.regdst else e.rt
 
         # Clock edge: everything moves one stage forward
-        self.memwb = self.exmem
-        self.exmem = executed
+        self.memwb = MEM_WB(m.regwrite, m.aluout, m.writereg)
+        self.exmem = EX_MEM(e.regwrite, aluout, writereg)
         self.idex = decoded
-        self.ifid = instr
+        self.ifid = IF_ID(instr)
         self.pc += 4
 
     def run(self, cycles=None):
