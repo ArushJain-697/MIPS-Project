@@ -1,15 +1,20 @@
 from mips_sim import PipelinedMIPS
+from mips_sim.asm import add, addi, and_, nop, or_, slt, sub
 
 PROGRAM = [
-    0x20020005,  # addi $2, $0, 5
-    0x2003000C,  # addi $3, $0, 12
-    0x00000000,  # nop
-    0x00000000,  # nop
-    0x00432020,  # add  $4, $2, $3
+    addi(2, 0, 5),
+    addi(3, 0, 12),
+    nop(),
+    nop(),
+    add(4, 2, 3),
+    sub(5, 3, 2),
+    and_(6, 2, 3),
+    or_(7, 2, 3),
+    slt(8, 2, 3),
 ]
 
 cpu = PipelinedMIPS(PROGRAM)
 cpu.run()
 
-for reg in (2, 3, 4):
+for reg in range(2, 9):
     print(f"${reg} = {cpu.rf.read(reg)}")
