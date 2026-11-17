@@ -4,14 +4,12 @@ No hazard handling yet, so a program needs nops between dependent instructions.
 """
 
 from .pipeline_regs import EX_MEM, ID_EX, IF_ID, MEM_WB
-from .units import DMem, RegFile, alu, aludec, maindec, signext
-
-NOP = 0
+from .units import DMem, IMem, RegFile, alu, aludec, maindec, signext
 
 
 class PipelinedMIPS:
-    def __init__(self, program):
-        self.program = list(program)
+    def __init__(self, memfile):
+        self.imem = IMem(memfile)
         self.rf = RegFile()
         self.dmem = DMem()
         self.pc = 0
@@ -30,8 +28,7 @@ class PipelinedMIPS:
             self.rf.write(w.writereg, result)
 
         # Fetch
-        index = self.pc >> 2
-        instr = self.program[index] if index < len(self.program) else NOP
+        instr = self.imem.read(self.pc)
 
         # Decode
         rs = (d.instr >> 21) & 0x1F
@@ -64,5 +61,5 @@ class PipelinedMIPS:
 
     def run(self, cycles=None):
         # 4 extra cycles drain the pipeline
-        for _ in range(cycles or len(self.program) + 4):
+        for _ in range(cycles or self.imem.loaded + 4):
             self.step()
