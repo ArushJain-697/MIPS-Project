@@ -1,5 +1,5 @@
 from mips_sim import PipelinedMIPS
-from mips_sim.asm import add, addi, and_, nop, or_, slt, sub
+from mips_sim.asm import add, addi, and_, lw, nop, or_, slt, sub
 
 PROGRAM = [
     addi(2, 0, 5),
@@ -11,10 +11,12 @@ PROGRAM = [
     and_(6, 2, 3),
     or_(7, 2, 3),
     slt(8, 2, 3),
+    lw(9, 16, 0),
 ]
 
 cpu = PipelinedMIPS(PROGRAM)
+cpu.dmem.write(16, 99)
 cpu.run()
 
-for reg in range(2, 9):
+for reg in range(2, 10):
     print(f"${reg} = {cpu.rf.read(reg)}")

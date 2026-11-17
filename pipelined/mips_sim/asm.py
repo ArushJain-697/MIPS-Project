@@ -29,5 +29,9 @@ def addi(rt, rs, imm):
     return (0x08 << 26) | (rs << 21) | (rt << 16) | (imm & 0xFFFF)
 
 
+def lw(rt, imm, rs):
+    return (0x23 << 26) | (rs << 21) | (rt << 16) | (imm & 0xFFFF)
+
+
 def nop():
     return 0
