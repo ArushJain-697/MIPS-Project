@@ -12,6 +12,7 @@ class IF_ID:
 class ID_EX:
     regwrite: int = 0
     memtoreg: int = 0
+    memwrite: int = 0
     alusrc: int = 0
     regdst: int = 0
     alucontrol: int = 0
@@ -26,7 +27,9 @@ class ID_EX:
 class EX_MEM:
     regwrite: int = 0
     memtoreg: int = 0
+    memwrite: int = 0
     aluout: int = 0
+    writedata: int = 0
     writereg: int = 0
 
 

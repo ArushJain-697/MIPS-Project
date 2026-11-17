@@ -39,7 +39,7 @@ class PipelinedMIPS:
         rd = (d.instr >> 11) & 0x1F
         ctrl = maindec(d.instr >> 26)
         alucontrol = aludec(d.instr & 0x3F, ctrl.aluop)
-        decoded = ID_EX(ctrl.regwrite, ctrl.memtoreg, ctrl.alusrc, ctrl.regdst, alucontrol,
+        decoded = ID_EX(ctrl.regwrite, ctrl.memtoreg, ctrl.memwrite, ctrl.alusrc, ctrl.regdst, alucontrol,
                         self.rf.read(rs), self.rf.read(rt),
                         signext(d.instr), rt, rd)
 
@@ -51,10 +51,13 @@ class PipelinedMIPS:
         # Memory
         readdata = self.dmem.read(m.aluout)
 
-        # Clock edge: everything moves one stage forward
+        # Clock edge: store to memory, then everything moves one stage forward
+        if m.memwrite:
+            self.dmem.write(m.aluout, m.writedata)
         self.memwb = MEM_WB(m.regwrite, m.memtoreg, m.aluout, readdata,
                             m.writereg)
-        self.exmem = EX_MEM(e.regwrite, e.memtoreg, aluout, writereg)
+        self.exmem = EX_MEM(e.regwrite, e.memtoreg, e.memwrite, aluout,
+                            e.rd2, writereg)
         self.idex = decoded
         self.ifid = IF_ID(instr)
         self.pc += 4

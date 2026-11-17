@@ -33,5 +33,9 @@ def lw(rt, imm, rs):
     return (0x23 << 26) | (rs << 21) | (rt << 16) | (imm & 0xFFFF)
 
 
+def sw(rt, imm, rs):
+    return (0x2B << 26) | (rs << 21) | (rt << 16) | (imm & 0xFFFF)
+
+
 def nop():
     return 0
