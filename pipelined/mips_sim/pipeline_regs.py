@@ -19,6 +19,7 @@ class ID_EX:
     rd1: int = 0
     rd2: int = 0
     signimm: int = 0
+    rs: int = 0
     rt: int = 0
     rd: int = 0
 

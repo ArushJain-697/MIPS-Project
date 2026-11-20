@@ -1,8 +1,10 @@
 """5-stage pipeline: F, D, E, M, W.
 
-No hazard handling yet, so a program needs nops between dependent instructions.
+Results are forwarded from Memory to Execute. A value that is two instructions
+old still needs a nop (no forwarding from Writeback yet).
 """
 
+from .hazard_unit import forward_execute
 from .pipeline_regs import EX_MEM, ID_EX, IF_ID, MEM_WB
 from .units import DMem, IMem, RegFile, alu, aludec, maindec, signext
 
@@ -38,11 +40,16 @@ class PipelinedMIPS:
         alucontrol = aludec(d.instr & 0x3F, ctrl.aluop)
         decoded = ID_EX(ctrl.regwrite, ctrl.memtoreg, ctrl.memwrite, ctrl.alusrc, ctrl.regdst, alucontrol,
                         self.rf.read(rs), self.rf.read(rt),
-                        signext(d.instr), rt, rd)
+                        signext(d.instr), rs, rt, rd)
 
         # Execute
-        srcb = e.signimm if e.alusrc else e.rd2
-        aluout = alu(e.rd1, srcb, e.alucontrol)
+        srca, writedata = e.rd1, e.rd2
+        if forward_execute(e.rs, m.writereg, m.regwrite):
+            srca = m.aluout
+        if forward_execute(e.rt, m.writereg, m.regwrite):
+            writedata = m.aluout
+        srcb = e.signimm if e.alusrc else writedata
+        aluout = alu(srca, srcb, e.alucontrol)
         writereg = e.rd if e.regdst else e.rt
 
         # Memory
@@ -54,7 +61,7 @@ class PipelinedMIPS:
         self.memwb = MEM_WB(m.regwrite, m.memtoreg, m.aluout, readdata,
                             m.writereg)
         self.exmem = EX_MEM(e.regwrite, e.memtoreg, e.memwrite, aluout,
-                            e.rd2, writereg)
+                            writedata, writereg)
         self.idex = decoded
         self.ifid = IF_ID(instr)
         self.pc += 4
