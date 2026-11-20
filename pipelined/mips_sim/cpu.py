@@ -1,7 +1,7 @@
 """5-stage pipeline: F, D, E, M, W.
 
-Results are forwarded from Memory to Execute. A value that is two instructions
-old still needs a nop (no forwarding from Writeback yet).
+Results are forwarded from Memory and Writeback to Execute. An instruction that
+uses the result of the lw right before it still needs a nop.
 """
 
 from .hazard_unit import forward_execute
@@ -25,8 +25,8 @@ class PipelinedMIPS:
         d, e, m, w = self.ifid, self.idex, self.exmem, self.memwb
 
         # Writeback goes first, so Decode can read the value in the same cycle
+        result = w.readdata if w.memtoreg else w.aluout
         if w.regwrite:
-            result = w.readdata if w.memtoreg else w.aluout
             self.rf.write(w.writereg, result)
 
         # Fetch
@@ -43,11 +43,11 @@ class PipelinedMIPS:
                         signext(d.instr), rs, rt, rd)
 
         # Execute
-        srca, writedata = e.rd1, e.rd2
-        if forward_execute(e.rs, m.writereg, m.regwrite):
-            srca = m.aluout
-        if forward_execute(e.rt, m.writereg, m.regwrite):
-            writedata = m.aluout
+        srca, writedata = [
+            {0b00: value, 0b01: result, 0b10: m.aluout}[forward_execute(
+                reg, m.writereg, m.regwrite, w.writereg, w.regwrite)]
+            for reg, value in ((e.rs, e.rd1), (e.rt, e.rd2))
+        ]
         srcb = e.signimm if e.alusrc else writedata
         aluout = alu(srca, srcb, e.alucontrol)
         writereg = e.rd if e.regdst else e.rt
