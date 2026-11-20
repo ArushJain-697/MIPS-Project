@@ -1,4 +1,4 @@
-"""Hazard detection. So far: forwarding into Execute."""
+"""Hazard detection. Forwarding into Execute and the load-use stall."""
 
 
 def forward_execute(reg, writereg_m, regwrite_m, writereg_w, regwrite_w):
@@ -11,3 +11,9 @@ def forward_execute(reg, writereg_m, regwrite_m, writereg_w, regwrite_w):
     if reg != 0 and reg == writereg_w and regwrite_w:
         return 0b01
     return 0b00
+
+
+def load_use_stall(rs_d, rt_d, rt_e, memtoreg_e):
+    """A lw only has its data after Memory, too late to forward to the very
+    next instruction, so that one has to wait a cycle."""
+    return bool(memtoreg_e) and rt_e in (rs_d, rt_d)

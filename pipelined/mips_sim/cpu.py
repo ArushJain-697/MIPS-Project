@@ -1,10 +1,10 @@
 """5-stage pipeline: F, D, E, M, W.
 
 Results are forwarded from Memory and Writeback to Execute. An instruction that
-uses the result of the lw right before it still needs a nop.
+uses the result of the lw right before it is stalled for one cycle.
 """
 
-from .hazard_unit import forward_execute
+from .hazard_unit import forward_execute, load_use_stall
 from .pipeline_regs import EX_MEM, ID_EX, IF_ID, MEM_WB
 from .units import DMem, IMem, RegFile, alu, aludec, maindec, signext
 
@@ -42,6 +42,8 @@ class PipelinedMIPS:
                         self.rf.read(rs), self.rf.read(rt),
                         signext(d.instr), rs, rt, rd)
 
+        stall = load_use_stall(rs, rt, e.rt, e.memtoreg)
+
         # Execute
         srca, writedata = [
             {0b00: value, 0b01: result, 0b10: m.aluout}[forward_execute(
@@ -62,11 +64,14 @@ class PipelinedMIPS:
                             m.writereg)
         self.exmem = EX_MEM(e.regwrite, e.memtoreg, e.memwrite, aluout,
                             writedata, writereg)
-        self.idex = decoded
-        self.ifid = IF_ID(instr)
-        self.pc += 4
+        if stall:
+            self.idex = ID_EX()  # bubble; Fetch and Decode hold
+        else:
+            self.idex = decoded
+            self.ifid = IF_ID(instr)
+            self.pc += 4
 
     def run(self, cycles=None):
-        # 4 extra cycles drain the pipeline
-        for _ in range(cycles or self.imem.loaded + 4):
+        # Room for one stall per instruction, plus 4 cycles to drain
+        for _ in range(cycles or 2 * self.imem.loaded + 4):
             self.step()
