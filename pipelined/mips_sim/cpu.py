@@ -1,12 +1,14 @@
 """5-stage pipeline: F, D, E, M, W.
 
 Results are forwarded from Memory and Writeback to Execute. An instruction that
-uses the result of the lw right before it is stalled for one cycle.
+uses the result of the lw right before it is stalled for one cycle. beq is
+decided in Decode; its registers are not forwarded there yet, so it needs nops
+after the instructions that set them.
 """
 
 from .hazard_unit import forward_execute, load_use_stall
 from .pipeline_regs import EX_MEM, ID_EX, IF_ID, MEM_WB
-from .units import DMem, IMem, RegFile, alu, aludec, maindec, signext
+from .units import DMem, IMem, RegFile, alu, aludec, maindec, signext, sl2, u32
 
 
 class PipelinedMIPS:
@@ -31,6 +33,7 @@ class PipelinedMIPS:
 
         # Fetch
         instr = self.imem.read(self.pc)
+        pcplus4 = u32(self.pc + 4)
 
         # Decode
         rs = (d.instr >> 21) & 0x1F
@@ -41,6 +44,10 @@ class PipelinedMIPS:
         decoded = ID_EX(ctrl.regwrite, ctrl.memtoreg, ctrl.memwrite, ctrl.alusrc, ctrl.regdst, alucontrol,
                         self.rf.read(rs), self.rf.read(rt),
                         signext(d.instr), rs, rt, rd)
+
+        # Branch: compare and compute the target here, in Decode
+        taken = ctrl.branch and self.rf.read(rs) == self.rf.read(rt)
+        target = u32(d.pcplus4 + sl2(signext(d.instr)))
 
         stall = load_use_stall(rs, rt, e.rt, e.memtoreg)
 
@@ -64,12 +71,13 @@ class PipelinedMIPS:
                             m.writereg)
         self.exmem = EX_MEM(e.regwrite, e.memtoreg, e.memwrite, aluout,
                             writedata, writereg)
-        if stall:
-            self.idex = ID_EX()  # bubble; Fetch and Decode hold
-        else:
-            self.idex = decoded
-            self.ifid = IF_ID(instr)
-            self.pc += 4
+        self.idex = ID_EX() if stall else decoded  # bubble on a stall
+        if taken:
+            self.ifid = IF_ID()  # flush the instruction fetched after the beq
+        elif not stall:
+            self.ifid = IF_ID(instr, pcplus4)
+        if not stall:
+            self.pc = target if taken else pcplus4
 
     def run(self, cycles=None):
         # Room for one stall per instruction, plus 4 cycles to drain

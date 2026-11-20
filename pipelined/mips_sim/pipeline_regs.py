@@ -6,6 +6,7 @@ from dataclasses import dataclass
 @dataclass
 class IF_ID:
     instr: int = 0
+    pcplus4: int = 0
 
 
 @dataclass
