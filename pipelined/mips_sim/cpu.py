@@ -24,7 +24,10 @@ class PipelinedMIPS:
         self.memwb = MEM_WB()
 
     def step(self):
-        """Advance one clock cycle."""
+        """Advance one clock cycle.
+
+        Returns (address, data) if this cycle stored to memory, else None.
+        """
         d, e, m, w = self.ifid, self.idex, self.exmem, self.memwb
 
         # Writeback goes first, so Decode can read the value in the same cycle
@@ -89,6 +92,8 @@ class PipelinedMIPS:
             self.ifid = IF_ID(instr, pcplus4)
         if not stall:
             self.pc = target if redirect else pcplus4
+
+        return (m.aluout, m.writedata) if m.memwrite else None
 
     def run(self, cycles=None):
         # Room for one stall per instruction, plus 4 cycles to drain
