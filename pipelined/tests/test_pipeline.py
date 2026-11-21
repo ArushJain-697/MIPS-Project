@@ -73,11 +73,13 @@ class PipelineTests(unittest.TestCase):
     def test_load_use(self):
         self.check([addi(1, 0, 40), sw(1, 0, 0), lw(2, 0, 0), add(3, 2, 2), HALT])
 
-    # Known bug: a stalled beq that looks taken is flushed and lost
-    @unittest.expectedFailure
     def test_branch_and_jump(self):
         self.check([addi(1, 0, 3), addi(2, 0, 3), beq(1, 2, 1), addi(5, 0, 99),
                     j(24), addi(6, 0, 99), addi(7, 0, 1), HALT])
+
+    def test_stalled_branch_is_not_lost(self):
+        # beq right after the lw it depends on
+        self.check([addi(1, 0, 5), lw(6, 0, 0), beq(6, 0, 1), addi(7, 0, 1), HALT])
 
     def test_textbook_program(self):
         with open(MEMFILE) as f:

@@ -82,7 +82,7 @@ class PipelinedMIPS:
         readdata = self.dmem.read(m.aluout)
 
         stages = zip("FDEMW", (instr, d.instr, e.instr, m.instr, w.instr))
-        flags = [name for name, on in (("STALL", stall), ("TAKEN", taken),
+        flags = [name for name, on in (("STALL", stall), ("TAKEN", taken and not stall),
                                        ("JUMP", ctrl.jump)) if on]
         self.trace = (f"{self.cycle:>3} pc={self.pc:08x} "
                       + "".join(f"| {s} {disasm(i):<18}" for s, i in stages)
@@ -97,11 +97,11 @@ class PipelinedMIPS:
         self.exmem = EX_MEM(e.regwrite, e.memtoreg, e.memwrite, aluout,
                             writedata, writereg, e.instr)
         self.idex = ID_EX() if stall else decoded  # bubble on a stall
-        if redirect:
-            self.ifid = IF_ID()  # flush the instruction fetched after the beq/j
-        elif not stall:
-            self.ifid = IF_ID(instr, pcplus4)
+        # On a stall, Fetch and Decode hold, even if the branch looks taken: its
+        # registers are not ready yet, so it is checked again next cycle
         if not stall:
+            # a beq/j that goes elsewhere flushes the instruction behind it
+            self.ifid = IF_ID() if redirect else IF_ID(instr, pcplus4)
             self.pc = target if redirect else pcplus4
 
         return (m.aluout, m.writedata) if m.memwrite else None
