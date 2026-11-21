@@ -1,4 +1,4 @@
-"""Hazard detection. Forwarding into Execute and the load-use stall."""
+"""Hazard detection. Forwarding into Execute and Decode, and the load-use stall."""
 
 
 def forward_execute(reg, writereg_m, regwrite_m, writereg_w, regwrite_w):
@@ -11,6 +11,11 @@ def forward_execute(reg, writereg_m, regwrite_m, writereg_w, regwrite_w):
     if reg != 0 and reg == writereg_w and regwrite_w:
         return 0b01
     return 0b00
+
+
+def forward_decode(reg, writereg_m, regwrite_m):
+    """True if the branch comparator should take this operand from Memory."""
+    return reg != 0 and reg == writereg_m and bool(regwrite_m)
 
 
 def load_use_stall(rs_d, rt_d, rt_e, memtoreg_e):

@@ -2,11 +2,11 @@
 
 Results are forwarded from Memory and Writeback to Execute. An instruction that
 uses the result of the lw right before it is stalled for one cycle. beq is
-decided in Decode; its registers are not forwarded there yet, so it needs nops
-after the instructions that set them.
+decided in Decode and can take a value forwarded from Memory, but still needs a
+nop after the instruction that sets one of its registers.
 """
 
-from .hazard_unit import forward_execute, load_use_stall
+from .hazard_unit import forward_decode, forward_execute, load_use_stall
 from .pipeline_regs import EX_MEM, ID_EX, IF_ID, MEM_WB
 from .units import DMem, IMem, RegFile, alu, aludec, maindec, signext, sl2, u32
 
@@ -46,7 +46,12 @@ class PipelinedMIPS:
                         signext(d.instr), rs, rt, rd)
 
         # Branch: compare and compute the target here, in Decode
-        taken = ctrl.branch and self.rf.read(rs) == self.rf.read(rt)
+        a, b = [
+            m.aluout if forward_decode(reg, m.writereg, m.regwrite)
+            else self.rf.read(reg)
+            for reg in (rs, rt)
+        ]
+        taken = ctrl.branch and a == b
         target = u32(d.pcplus4 + sl2(signext(d.instr)))
 
         stall = load_use_stall(rs, rt, e.rt, e.memtoreg)
