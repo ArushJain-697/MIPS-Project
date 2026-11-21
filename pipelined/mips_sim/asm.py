@@ -41,5 +41,9 @@ def beq(rs, rt, offset):
     return (0x04 << 26) | (rs << 21) | (rt << 16) | (offset & 0xFFFF)
 
 
+def j(address):
+    return (0x02 << 26) | (address >> 2)
+
+
 def nop():
     return 0

@@ -3,7 +3,7 @@
 Results are forwarded from Memory and Writeback to Execute. An instruction that
 uses the result of the lw right before it is stalled for one cycle. beq is
 decided in Decode: it takes values forwarded from Memory, and stalls while one
-is still in Execute or being loaded.
+is still in Execute or being loaded. j is also decided in Decode.
 """
 
 from .hazard_unit import (branch_stall, forward_decode, forward_execute,
@@ -54,6 +54,9 @@ class PipelinedMIPS:
         ]
         taken = ctrl.branch and a == b
         target = u32(d.pcplus4 + sl2(signext(d.instr)))
+        if ctrl.jump:
+            target = (d.pcplus4 & 0xF0000000) | ((d.instr & 0x3FFFFFF) << 2)
+        redirect = taken or ctrl.jump
 
         writereg = e.rd if e.regdst else e.rt  # needed by the hazard check
         stall = (load_use_stall(rs, rt, e.rt, e.memtoreg)
@@ -80,12 +83,12 @@ class PipelinedMIPS:
         self.exmem = EX_MEM(e.regwrite, e.memtoreg, e.memwrite, aluout,
                             writedata, writereg)
         self.idex = ID_EX() if stall else decoded  # bubble on a stall
-        if taken:
-            self.ifid = IF_ID()  # flush the instruction fetched after the beq
+        if redirect:
+            self.ifid = IF_ID()  # flush the instruction fetched after the beq/j
         elif not stall:
             self.ifid = IF_ID(instr, pcplus4)
         if not stall:
-            self.pc = target if taken else pcplus4
+            self.pc = target if redirect else pcplus4
 
     def run(self, cycles=None):
         # Room for one stall per instruction, plus 4 cycles to drain
