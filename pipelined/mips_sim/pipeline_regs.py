@@ -23,6 +23,7 @@ class ID_EX:
     rs: int = 0
     rt: int = 0
     rd: int = 0
+    instr: int = 0  # only used by the trace
 
 
 @dataclass
@@ -33,6 +34,7 @@ class EX_MEM:
     aluout: int = 0
     writedata: int = 0
     writereg: int = 0
+    instr: int = 0  # only used by the trace
 
 
 @dataclass
@@ -42,3 +44,4 @@ class MEM_WB:
     aluout: int = 0
     readdata: int = 0
     writereg: int = 0
+    instr: int = 0  # only used by the trace

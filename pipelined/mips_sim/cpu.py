@@ -6,6 +6,7 @@ decided in Decode: it takes values forwarded from Memory, and stalls while one
 is still in Execute or being loaded. j is also decided in Decode.
 """
 
+from .disasm import disasm
 from .hazard_unit import (branch_stall, forward_decode, forward_execute,
                           load_use_stall)
 from .pipeline_regs import EX_MEM, ID_EX, IF_ID, MEM_WB
@@ -18,6 +19,8 @@ class PipelinedMIPS:
         self.rf = RegFile()
         self.dmem = DMem()
         self.pc = 0
+        self.cycle = 0
+        self.trace = ""  # one line describing the latest cycle
         self.ifid = IF_ID()
         self.idex = ID_EX()
         self.exmem = EX_MEM()
@@ -47,7 +50,7 @@ class PipelinedMIPS:
         alucontrol = aludec(d.instr & 0x3F, ctrl.aluop)
         decoded = ID_EX(ctrl.regwrite, ctrl.memtoreg, ctrl.memwrite, ctrl.alusrc, ctrl.regdst, alucontrol,
                         self.rf.read(rs), self.rf.read(rt),
-                        signext(d.instr), rs, rt, rd)
+                        signext(d.instr), rs, rt, rd, d.instr)
 
         # Branch: compare and compute the target here, in Decode
         a, b = [
@@ -78,13 +81,21 @@ class PipelinedMIPS:
         # Memory
         readdata = self.dmem.read(m.aluout)
 
+        stages = zip("FDEMW", (instr, d.instr, e.instr, m.instr, w.instr))
+        flags = [name for name, on in (("STALL", stall), ("TAKEN", taken),
+                                       ("JUMP", ctrl.jump)) if on]
+        self.trace = (f"{self.cycle:>3} pc={self.pc:08x} "
+                      + "".join(f"| {s} {disasm(i):<18}" for s, i in stages)
+                      + "| " + " ".join(flags))
+        self.cycle += 1
+
         # Clock edge: store to memory, then everything moves one stage forward
         if m.memwrite:
             self.dmem.write(m.aluout, m.writedata)
         self.memwb = MEM_WB(m.regwrite, m.memtoreg, m.aluout, readdata,
-                            m.writereg)
+                            m.writereg, m.instr)
         self.exmem = EX_MEM(e.regwrite, e.memtoreg, e.memwrite, aluout,
-                            writedata, writereg)
+                            writedata, writereg, e.instr)
         self.idex = ID_EX() if stall else decoded  # bubble on a stall
         if redirect:
             self.ifid = IF_ID()  # flush the instruction fetched after the beq/j
