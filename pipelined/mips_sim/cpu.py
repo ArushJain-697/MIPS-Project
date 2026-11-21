@@ -2,11 +2,12 @@
 
 Results are forwarded from Memory and Writeback to Execute. An instruction that
 uses the result of the lw right before it is stalled for one cycle. beq is
-decided in Decode and can take a value forwarded from Memory, but still needs a
-nop after the instruction that sets one of its registers.
+decided in Decode: it takes values forwarded from Memory, and stalls while one
+is still in Execute or being loaded.
 """
 
-from .hazard_unit import forward_decode, forward_execute, load_use_stall
+from .hazard_unit import (branch_stall, forward_decode, forward_execute,
+                          load_use_stall)
 from .pipeline_regs import EX_MEM, ID_EX, IF_ID, MEM_WB
 from .units import DMem, IMem, RegFile, alu, aludec, maindec, signext, sl2, u32
 
@@ -54,7 +55,10 @@ class PipelinedMIPS:
         taken = ctrl.branch and a == b
         target = u32(d.pcplus4 + sl2(signext(d.instr)))
 
-        stall = load_use_stall(rs, rt, e.rt, e.memtoreg)
+        writereg = e.rd if e.regdst else e.rt  # needed by the hazard check
+        stall = (load_use_stall(rs, rt, e.rt, e.memtoreg)
+                 or branch_stall(rs, rt, ctrl.branch, writereg, e.regwrite,
+                                 m.writereg, m.memtoreg))
 
         # Execute
         srca, writedata = [
@@ -64,7 +68,6 @@ class PipelinedMIPS:
         ]
         srcb = e.signimm if e.alusrc else writedata
         aluout = alu(srca, srcb, e.alucontrol)
-        writereg = e.rd if e.regdst else e.rt
 
         # Memory
         readdata = self.dmem.read(m.aluout)
