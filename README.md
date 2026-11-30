@@ -1,10 +1,11 @@
-#  MIPS Single-Cycle Processor Simulator
+#  MIPS Processor Simulator: Single-Cycle and Pipelined
 
-**A cycle-accurate, software-based MIPS datapath simulator.**
+**Software-based MIPS datapath simulators in Python.**
 
 MIPS (Microprocessor without Interlocked Pipelined Stages) is a family of Reduced Instruction Set Computer (RISC) architectures designed with an emphasis on simplicity, high performance, and efficient pipelining. 
 
-This project simulates the core functionality of a MIPS processor. Designed to model a streamlined instruction set, this pure Python application accurately replicates the five key stages of execution: Fetch, Decode, Execute, Memory Access, and Writeback without unnecessary complexity. By decoding raw 32-bit machine code and converting it into byte-addressable memory, the simulator dynamically updates architectural states including the Program Counter (PC) and memory addresses cycle-by-cycle.
+The single-cycle simulator models the core functionality of a MIPS processor. Designed to model a streamlined instruction set, this pure Python application accurately replicates the five key stages of execution: Fetch, Decode, Execute, Memory Access, and Writeback without unnecessary complexity. By decoding raw 32-bit machine code and converting it into byte-addressable memory, the simulator dynamically updates architectural states including the Program Counter (PC) and memory addresses cycle-by-cycle.
+
 
 ![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![Assembly](https://img.shields.io/badge/Assembly-000000?style=for-the-badge&logo=assembly&logoColor=white)
@@ -13,7 +14,7 @@ This project simulates the core functionality of a MIPS processor. Designed to m
 
 ##  Project Structure
 
-Here is exactly how the files are organized within the simulator:
+Here is how the files are organized. The single-cycle simulator sits in the root folder and the pipelined one in `pipelined/`:
 
 ```mermaid
 flowchart LR
@@ -74,11 +75,27 @@ IO --> DAT([Data.txt]):::ioChild
 IO --> REG([Register.txt]):::ioChild
 IO --> MC([memory_code.txt]):::ioChild
 IO --> MD([memory_data.txt]):::ioChild
+
+
+%% =========================
+%% PIPELINED
+%% =========================
+Pipe([pipelined/]):::coreParent
+Root --> Pipe
+
+Pipe --> CPU([mips_sim/cpu.py]):::coreChild
+Pipe --> HZ([mips_sim/hazard_unit.py]):::coreChild
+Pipe --> PR([mips_sim/pipeline_regs.py]):::coreChild
+Pipe --> UN([mips_sim/units.py]):::coreChild
+Pipe --> TB([tb.py and run.py]):::coreChild
+Pipe --> PM([mem/ and tests/]):::coreChild
 ```
 
 ---
 
 ##  System Architecture & Datapath
+
+### Single-Cycle
 
 The simulator is built with a highly modular design. The following flowchart maps out the data flow from memory initialization through the processor's main execution loop.
 
@@ -146,7 +163,33 @@ MemAccess --> ReadWrite --> DATA
 WriteBack --> REG
 ```
 
+### Pipelined
+
+Five instructions can be in flight at once, one in each stage. A hazard unit decides when to forward a value and when to stall.
+
+```mermaid
+flowchart LR
+F([Fetch]) --> D([Decode]) --> E([Execute]) --> M([Memory]) --> W([Write Back])
+M -. forward .-> E
+W -. forward .-> E
+M -. forward .-> D
+D -. branch / jump .-> F
+H([Hazard Unit]) -. stall .-> F
+H -. stall .-> D
+H -. bubble .-> E
+```
+
+- **Data hazards:** results are forwarded from Memory and Write Back to Execute.
+- **Load-use hazards:** an instruction that needs the result of the `lw` right before it stalls for one cycle.
+- **Branches:** `beq` is decided in Decode. It stalls until its registers are ready, and a taken branch flushes one instruction.
+- **Jumps:** `j` is also decided in Decode, with the same flush.
+
+Supported instructions: `add`, `sub`, `and`, `or`, `slt`, `addi`, `lw`, `sw`, `beq`, `j`.
+
+In the original Verilog, a stalled branch that looks taken can be lost. This version gives the stall priority over the flush.
+
 ##  Supported Algorithmic Workloads
+The workloads below were written for the single-cycle simulator.
 As part of this project, we implemented three core algorithmic programs in MIPS assembly language:
 
 ### Binary Search:
@@ -159,6 +202,9 @@ Analyzes a sequence of integers to compute both the arithmetic mean and the stat
 Implements a standard array partitioning algorithm, a core component of QuickSort. It selects a pivot element and rearranges the given sequence so that all values smaller than the pivot precede it, returning the pivot's correct sorted index.
 
 ##  How to Run the Simulator
+
+Steps 1 to 3 are for the single-cycle simulator.
+
 ### Memory Initialization State
 
 Before the cycles begin, the simulator automatically handles the memory translation from 32-bit MARS output to 8-bit byte-addressable RAM.
@@ -237,16 +283,25 @@ data is instantly synced and saved to `memory_data.txt` for accurate cycle-by-cy
 Check memory_data.txt for any variables or arrays written back to RAM via sw instructions.
 
 
-## 🎓 Academic Context
-This simulator was developed as part of EGC 121: Computer Architecture, prepared for Prof. Karthikeyan Vaidyanathan at the International Institute of Information Technology, Bangalore (IIITB).
+### Running the Pipelined Simulator
 
-### Contributors:
+Needs Python 3.8 or newer.
 
-Arush Kumar Jain (Roll No: BC2025013)
+```bash
+cd pipelined
+python3 tb.py
+```
 
-Ayaan Sharma (Roll No: BC2025017)
+A successful run ends with `Simulation succeeded`, meaning the test program wrote `7` to address `84`.
 
-Manvik Kumar Gupta (Roll No: BC2025059)
+```bash
+python3 tb.py --trace          # show all five stages every cycle
+python3 run.py mem/forward.dat # run a small program and print registers
+python3 -m unittest -v         # run the tests
+```
+
+Programs are text files with one hex instruction per line. Examples are in `pipelined/mem/`.
+
 
 
 <div align="center">
