@@ -4,8 +4,17 @@
 
 MIPS (Microprocessor without Interlocked Pipelined Stages) is a family of Reduced Instruction Set Computer (RISC) architectures designed with an emphasis on simplicity, high performance, and efficient pipelining. 
 
-The single-cycle simulator models the core functionality of a MIPS processor. Designed to model a streamlined instruction set, this pure Python application accurately replicates the five key stages of execution: Fetch, Decode, Execute, Memory Access, and Writeback without unnecessary complexity. By decoding raw 32-bit machine code and converting it into byte-addressable memory, the simulator dynamically updates architectural states including the Program Counter (PC) and memory addresses cycle-by-cycle.
+This project simulates a MIPS processor in pure Python. Its centrepiece is a **5-stage pipelined processor**, where up to five instructions are in flight at once, one each in Fetch, Decode, Execute, Memory Access and Writeback.
 
+The **single-cycle** simulator, in the root folder, finishes one whole instruction before starting the next. It decodes raw 32-bit machine code, keeps memory byte-addressable, and updates the Program Counter (PC), registers and memory cycle by cycle.
+
+The [pipelined simulator](pipelined/) handles these cases:
+
+- **Forwarding:** results go straight from the Memory and Writeback stages back to Execute, without waiting for the register file.
+- **Load-use stalls:** when an instruction needs the value of the `lw` just before it, the pipeline holds for one cycle.
+- **Early branches:** `beq` and `j` are resolved in Decode, so a taken branch or jump costs one flushed instruction. A branch also stalls or takes forwarded values when its registers aren't ready.
+- **Cycle-by-cycle trace:** `python3 tb.py --trace` shows what is in all five stages on every clock, with stalls, taken branches and jumps marked.
+- **Tests:** results are checked against a simple one-instruction-at-a-time interpreter.
 
 ![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![Assembly](https://img.shields.io/badge/Assembly-000000?style=for-the-badge&logo=assembly&logoColor=white)
